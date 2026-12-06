@@ -1,7 +1,8 @@
 # Working with this repository
 
 You are looking at runnable PowerShell scripts for the **Payam Resan** SMS web
-service (`www.payam-resan.com`, API V3), an Iranian SMS provider. The reader
+service (`www.payam-resan.com`, APIs V4 and V3), an Iranian SMS provider. V4 is
+recommended for new integrations; V3 remains for compatibility. The reader
 these are written for is a Windows server administrator, which in practice means
 **Windows PowerShell 5.1** — monitoring alerts, scheduled reminders, a line in a
 maintenance script.
@@ -12,11 +13,41 @@ Nothing to install: `Invoke-RestMethod` ships with the shell.
 
 ```powershell
 $env:PAYAM_RESAN_API_KEY = '123456-XXXXXXXXXXXXXXX'
-.\examples\v3\account-info.ps1
+.\examples\v4\get-account-info.ps1
 ```
 
-`account-info.ps1` sends nothing, spends no credit, and answering proves the key
+`get-account-info.ps1` sends nothing, spends no credit, and answering proves the key
 and the connection.
+
+## V4 request and response conventions
+
+Keep the same standalone PowerShell patterns in both version folders. Every
+request includes `-Headers ([ordered]@{ 'source-app' = 'fsc-powershell' })`.
+V4 uses `https://www.payam-resan.com/uapi/v4`, lowercase JSON fields such as
+`apiKey`, and response fields `success`, `errorCode`, `error`, `moreInfo`, `result`.
+Validate the success field as a boolean before reading the result.
+
+V4 message, tracking, group and campaign ids are strings, including the `ids`
+and `userTraceIds` arrays. Sender and destination numbers remain numeric.
+`Send` and `SendBulk` both use POST with the same request and response schemas.
+Template GET variants use `ApiKey`, `TemplateKey`, `Destination`, `P1`–`P10`
+or `P`; POST uses `apiKey`, `templateKey`, `destination`, `p1`–`p10` or `p`.
+
+Use `SendOtp` or `SendVoiceOtp` for a 4–8 digit code without a dedicated
+template. `GetToken` lists templates; status `2` means approved and `4` means
+permanently rejected. The single-template methods have no tracking-id input;
+`SendTokenMulti` accepts one per recipient. API error `20` is the account's
+daily/nightly OTP quota, separate from HTTP `429` request throttling.
+
+V4 times are Tehran local time (`UTC+03:30`), without `Z` or an offset.
+`sendTime: null` means immediate sending. Campaign ids are strings; draft
+creation estimates costs without sending, finalization retains the draft on
+failure, and failed `campaign/submit` deletes it. Wait for `recipientsSeeded`
+before listing recipients. Pagination starts at `page: 1` and ends at
+`totalPages`; recipient campaign statuses have a separate code table.
+
+The V3 method and error details below apply only to V3 unless stated otherwise.
+The BOM, UTF-8 bytes, JSON depth, TLS and ordered-hashtable rules apply to both.
 
 ## Rule 1: three things exist only for PowerShell 5.1
 
@@ -64,8 +95,8 @@ it makes every diff and every support conversation harder.
 
 ## Rule 4: `Success`, never the HTTP status
 
-The service answers `200` to everything, including a wrong key, an empty account
-and a malformed body.
+All V4 and V3 operations document `200`, `429` and default error responses.
+A non-2xx response may not have the normal envelope. The V3 check is:
 
 ```powershell
 if (-not $response.Success) {
@@ -99,12 +130,13 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\scripts\send-bulk.ps1
 To reuse a script as a function, wrap its body in `function` and take the key as
 a parameter.
 
-## Rule 6: pick the right method
+## Rule 6: pick the right V3 method
 
 | The user wants | Use | File |
 |---|---|---|
 | one text to many people | `SendBulk` | `send-bulk.ps1` |
 | a different text per person | `SendMultiple` | `send-multiple.ps1` |
+| a template with semicolon parameters | `SendTokenSingleConcatParam` | `send-token-single-concat-param` example |
 | a one-time password or code | `SendTokenSingle` | `send-token-single.ps1` |
 | a template to many people | `SendTokenMulti` | `send-token-multi.ps1` |
 | delivery status | `StatusByUserTraceId` | `status-by-user-trace-id.ps1` |
@@ -119,7 +151,7 @@ rejected.
 **Prefer `SendBulk` over `send.ps1`.** `Send` is a `GET`: the key ends up in the
 URL and the web server log. Same for `send-token-single-get.ps1`.
 
-## Rule 7: phone numbers, the 99 cap, and `UserTraceId`
+## Rule 7: V3 phone numbers, the 99 cap, and `UserTraceId`
 
 The service wants `9121112222` or `989121112222`. Users type `09121112222` or
 `+989121112222`. Normalise before sending, or you get error `13`. Ninety-nine
@@ -138,7 +170,7 @@ single recipient.
 `[uri]::EscapeDataString` encodes exactly once — encode beforehand as well and
 the message arrives full of `%D8`.
 
-## Rule 8: know which errors are worth retrying
+## Rule 8: know which V3 errors are worth retrying
 
 These never succeed on retry — fix the cause; retrying only burns the rate limit
 until the account hits error `20`:
@@ -159,18 +191,23 @@ prose meant for humans and can change.
 
 ## Rule 10: `GetInbox` consumes what it returns
 
-The service hands over each incoming message **once**. A scheduled task that
+In V4, returned messages are marked read; persist them in the same run. The
+sender field is `from`. In V3, each `GetInbox` call retrieves the current entire inbox and permanently removes the returned messages. A later call cannot retrieve them again. A scheduled task that
 fetches the inbox and then fails before writing the result has destroyed those
 messages. Write them to a file or a database in the same run.
 
-The sender field is called `Form`, not `From`. That is the service's spelling.
+The V3 sender field is called `Form`, not `From`. That is the service's spelling.
 
 ## Testing without spending credit
 
-Replace `V3` with `V3SandBox` in the URL. No message is sent and no credit is
-spent. `TokenList` is not implemented there.
+For V4, replace `/uapi/v4/` with `/uapi/v4/sandbox/` in a copy of the example.
+`SendMultiple` is not supported there. HTTP errors and invalid envelopes are
+failed checks, not success.
 
-The sandbox is a simulator, not a mirror of the account: credit is always
+For V3, replace `V3` with `V3SandBox` in the URL. No message is sent and no
+credit is spent. `TokenList` returns simulated templates there.
+
+The V3 sandbox is a simulator, not a mirror of the account: credit is always
 `1234567`, sender lines are invented, and **it accepts any key**. Success there
 proves nothing about the user's real key.
 

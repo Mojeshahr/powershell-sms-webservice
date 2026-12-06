@@ -3,8 +3,8 @@
 Maintainer notes for this repository: the rules that keep it consistent with the
 other repositories in this organisation and with the documentation site.
 
-If you came here to use this repository rather than change it, read `AGENTS.md`
-instead.
+For usage, start with the V4 quick start in [README.en.md](README.en.md).
+V3 examples remain available for compatibility and reference.
 
 ## Rule one: no dependencies
 
@@ -52,20 +52,33 @@ Two consequences:
   `status-by-user-trace-id.ps1`. A path with two variants gets two files, the
   plain name for `POST` and a `-get` suffix for `GET`.
 
-The full contract lives in the `handbook` repository, section `docs-site`, file
-`code-samples.md`.
+The API reference is available at [docs.payam-resan.com](https://docs.payam-resan.com).
 
 ## Rule five: check Success, never the status code
 
-The service answers `200` to everything, including a wrong key and an empty
-account, so the absence of an exception proves nothing:
+All V4 and V3 operations document `200`, `429` and default error responses.
+HTTP errors may lack the normal envelope. `Invoke-RestMethod` throws on HTTP
+and transport failures. Validate the boolean success field before using it.
+V4 uses lowercase field names:
 
 ```powershell
-if (-not $response.Success) {
-    Write-Error "ناموفق. کد $($response.ErrorCode): $($response.Error)"
+if ($response.success -isnot [bool]) {
+    Write-Error 'ساختار پاسخ وب‌سرویس معتبر نیست.'
+    exit 1
+}
+
+if (-not $response.success) {
+    if ($response.moreInfo) {
+        Write-Output "جزئیات: $($response.moreInfo)"
+    }
+    Write-Error "ناموفق. کد $($response.errorCode): $($response.error)"
     exit 1
 }
 ```
+
+V3 uses `Success`, `ErrorCode`, `Error` and `Result`. Do not change the casing
+of its request fields to match V4. Every request in both versions includes
+`-Headers ([ordered]@{ 'source-app' = 'fsc-powershell' })`.
 
 ## Rule six: a version is a folder
 
@@ -83,7 +96,8 @@ Example numbers are `9121112222` upward and the example key is
 
 | Path | What it holds |
 |---|---|
-| `examples/v3/` | one self-contained file per service operation |
+| [examples/v4/](examples/v4/) | 26 self-contained V4 operations; recommended for new integrations |
+| [examples/v3/](examples/v3/) | 13 self-contained V3 operations for compatibility |
 | `check-encoding.sh` | checks that every example starts with a BOM |
 | `.env.example` | the environment variables the examples read |
 
@@ -92,7 +106,7 @@ Example numbers are `9121112222` upward and the example key is
 ```bash
 ./check-encoding.sh
 
-for f in examples/v3/*.ps1; do
+for f in examples/v[0-9]*/*.ps1; do
 	errors=$(pwsh -NoLogo -NoProfile -Command "
 		\$e = \$null
 		[void][System.Management.Automation.Language.Parser]::ParseFile('$f', [ref]\$null, [ref]\$e)
@@ -102,8 +116,13 @@ for f in examples/v3/*.ps1; do
 done
 ```
 
-Point them at `api/V3SandBox/` before running one for real, so no message goes
-out.
+For V4 sandbox checks, replace `/uapi/v4/` with `/uapi/v4/sandbox/` in a copy
+of an example. `SendMultiple` is not supported there. For V3, replace
+`/api/V3/` with `/api/V3SandBox/`; `TokenList` returns simulated templates.
+Sandbox checks send no real messages, spend no credit, and do not validate
+production keys, permissions or delivery. Run Windows PowerShell 5.1 checks
+on Windows when available; parsing and running on PowerShell 7 alone does not
+verify 5.1 behavior.
 
 ## Git
 

@@ -18,11 +18,11 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 status=0
 
-for file in "$ROOT"/examples/v3/*.ps1; do
+for file in "$ROOT"/examples/v[0-9]*/*.ps1; do
 	if [ "$(head -c 3 "$file" | od -An -tx1 | tr -d ' ')" = "efbbbf" ]; then
-		echo "ok       $(basename "$file")"
+		echo "ok       ${file#"$ROOT"/}"
 	else
-		echo "NO BOM   $(basename "$file")"
+		echo "NO BOM   ${file#"$ROOT"/}"
 		status=1
 	fi
 done
