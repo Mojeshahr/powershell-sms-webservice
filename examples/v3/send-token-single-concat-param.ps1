@@ -25,17 +25,23 @@ $payload = [ordered]@{
 
 $response = Invoke-RestMethod `
     -Method Post `
+    -Headers ([ordered]@{ 'source-app' = 'fsc-powershell' }) `
     -Uri 'https://www.payam-resan.com/api/V3/SendTokenSingleConcatParam' `
     -ContentType 'application/json; charset=utf-8' `
     -Body ([System.Text.Encoding]::UTF8.GetBytes($payload)) `
     -TimeoutSec 30
+
+if ($response.Success -isnot [bool]) {
+    Write-Error 'ساختار پاسخ وب‌سرویس معتبر نیست.'
+    exit 1
+}
 
 if (-not $response.Success) {
     Write-Error "ناموفق. کد $($response.ErrorCode): $($response.Error)"
     exit 1
 }
 
-# این متد UserTraceId در ورودی ندارد، پس در پاسخ null برمی‌گردد. اگر شناسه
+# این متد در ورودی UserTraceId ندارد؛ فیلد پاسخ UserTraceId nullable است و مقدارش را سرویس تعیین می‌کند. اگر شناسه
 # پی‌گیری لازم دارید، SendTokenMulti را حتی برای یک گیرنده هم می‌شود به کار برد.
 foreach ($message in $response.Result) {
     Write-Output "شناسه $($message.Id) از خط $($message.Sender)"

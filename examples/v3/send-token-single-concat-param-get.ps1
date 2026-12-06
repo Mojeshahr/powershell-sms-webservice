@@ -23,8 +23,14 @@ $query = 'ApiKey='       + [uri]::EscapeDataString($env:PAYAM_RESAN_API_KEY) +
 
 $response = Invoke-RestMethod `
     -Method Get `
+    -Headers ([ordered]@{ 'source-app' = 'fsc-powershell' }) `
     -Uri "https://www.payam-resan.com/api/V3/SendTokenSingleConcatParam?$query" `
     -TimeoutSec 30
+
+if ($response.Success -isnot [bool]) {
+    Write-Error 'ساختار پاسخ وب‌سرویس معتبر نیست.'
+    exit 1
+}
 
 if (-not $response.Success) {
     Write-Error "ناموفق. کد $($response.ErrorCode): $($response.Error)"
